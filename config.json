@@ -1,4 +1,14 @@
 {
   "version": 1,
-  "deployAliases": {}
+  "deployAliases": {
+    "devnet": {
+      "networkId": "testnet",
+      "url": "https://mina-devnet-graphql.aurowallet.com/graphql",
+      "keyPath": "keys/devnet.json",
+      "feepayerKeyPath": "/home/demigeek/.cache/zkapp-cli/keys/pi-devnet.json",
+      "feepayerAlias": "pi-devnet",
+      "fee": "0.1",
+      "smartContract": "VideoRegistry"
+    }
+  }
 }
