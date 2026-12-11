@@ -1,4 +1,6 @@
-import { Add } from './Add.js';
-import { AddZkProgram, AddProgramProof } from './AddZkProgram.js';
-
-export { Add, AddZkProgram, AddProgramProof };
+export {
+  VideoRegistry,
+  RegistryWitness,
+  FrameWitness,
+  VideoRegisteredEvent,
+} from './VideoRegistry.js';
