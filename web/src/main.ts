@@ -1,11 +1,3 @@
-import { Field, Mina, PublicKey, MerkleTree, fetchAccount } from 'o1js';
-import { VideoRegistry, RegistryWitness } from '../../src/VideoRegistry.js';
-import { extractBrowserPHashes, buildVideoMerkleTree } from './browserPhash.js';
-
-// Update this address once your Devnet deploy finishes
-const ZKAPP_ADDRESS = 'B62qjZwHeLsbXLThPcrwBUKXdjzTYNvzGwWv4P5S2rWAWnyKvwYVpEn';
-const DEVNET_RPC = 'https://mina-devnet-graphql.aurowallet.com/graphql';
-
 const connectBtn = document.getElementById('connectBtn') as HTMLButtonElement;
 const walletStatus = document.getElementById('walletStatus')!;
 const videoInput = document.getElementById('videoInput') as HTMLInputElement;
@@ -14,22 +6,38 @@ const anchorBtn = document.getElementById('anchorBtn') as HTMLButtonElement;
 const logEl = document.getElementById('log')!;
 
 let userAddress: string | null = null;
-let computedVideoRoot: Field | null = null;
-let frameHashes: Field[] = [];
+let computedVideoRootStr: string | null = null;
 
 function log(msg: string) {
   logEl.textContent += `\n${msg}`;
 }
 
+async function getAuroProvider(): Promise<any> {
+  if ((window as any).mina) return (window as any).mina;
+  await new Promise((r) => setTimeout(r, 500));
+  return (window as any).mina;
+}
+
 connectBtn.onclick = async () => {
-  const mina = (window as any).mina;
-  if (!mina) {
-    alert('Auro Wallet extension not detected in this browser.');
-    return;
+  try {
+    const mina = await getAuroProvider();
+    if (!mina) {
+      log('Error: window.mina not found. Ensure Auro Wallet is unlocked and site access is enabled.');
+      return;
+    }
+
+    const accounts: string[] = await mina.requestAccounts();
+    if (!accounts?.length) {
+      log('Error: Auro returned an empty account list.');
+      return;
+    }
+
+    userAddress = accounts[0];
+    walletStatus.textContent = `${userAddress.slice(0, 8)}...${userAddress.slice(-6)}`;
+    log(`Connected Auro Wallet: ${userAddress}`);
+  } catch (err: any) {
+    log(`Wallet connection failed: ${err?.message || JSON.stringify(err)}`);
   }
-  const accounts: string[] = await mina.requestAccounts();
-  userAddress = accounts[0];
-  walletStatus.textContent = `${userAddress.slice(0, 8)}...${userAddress.slice(-6)}`;
 };
 
 videoInput.onchange = () => {
@@ -43,60 +51,61 @@ hashBtn.onclick = async () => {
   hashBtn.disabled = true;
   logEl.textContent = `Hashing "${file.name}" (${(file.size / 1e6).toFixed(2)} MB)...`;
 
-  frameHashes = await extractBrowserPHashes(file, (sec, total) => {
-    logEl.textContent = `Extracting frame ${sec}/${total}...`;
-  });
+  try {
+    const { extractBrowserPHashes, buildVideoMerkleTree } = await import('./browserPhash.js');
 
-  const tree = buildVideoMerkleTree(frameHashes);
-  computedVideoRoot = tree.getRoot();
+    const frameHashes = await extractBrowserPHashes(file, (sec, total) => {
+      logEl.textContent = `Extracting frame ${sec}/${total}...`;
+    });
 
-  log(`Extracted ${frameHashes.length} frame dHashes.`);
-  log(`Video Merkle Root:\n${computedVideoRoot.toString()}`);
-  log(`First 3 frame hashes:\n${frameHashes.slice(0, 3).map((h) => h.toString()).join('\n')}`);
+    const tree = buildVideoMerkleTree(frameHashes);
+    computedVideoRootStr = tree.getRoot().toString();
 
-  hashBtn.disabled = false;
-  anchorBtn.disabled = false;
+    log(`Extracted ${frameHashes.length} frame dHashes.`);
+    log(`Video Merkle Root:\n${computedVideoRootStr}`);
+    log(`First 3 frame hashes:\n${frameHashes.slice(0, 3).map((h) => h.toString()).join('\n')}`);
+
+    anchorBtn.disabled = false;
+  } catch (err: any) {
+    log(`Hashing error: ${err?.message || err}`);
+  } finally {
+    hashBtn.disabled = false;
+  }
 };
 
 anchorBtn.onclick = async () => {
-  if (!computedVideoRoot || !userAddress) {
-    alert('Connect Auro Wallet and hash a video first.');
+  if (!computedVideoRootStr || !userAddress) {
+    log('Connect Auro Wallet and hash a video first.');
     return;
   }
 
   anchorBtn.disabled = true;
   try {
-    log('\nConnecting to Mina Devnet...');
-    Mina.setActiveInstance(Mina.Network(DEVNET_RPC));
+    log('\nSending 32-byte Video Merkle Root to Pi prover (raw video stays local)...');
+    const res = await fetch('/api/prove-register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        videoRoot: computedVideoRootStr,
+        sender: userAddress,
+      }),
+    });
 
-    const zkAppPub = PublicKey.fromBase58(ZKAPP_ADDRESS);
-    const acct = await fetchAccount({ publicKey: zkAppPub });
-    if (acct.error) {
-      throw new Error('zkApp not deployed on Devnet yet — run src/deploy.ts once Minascan finishes syncing.');
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || 'Failed to generate proof on Pi');
     }
 
-    log('Compiling VideoRegistry zkApp in browser WASM (takes ~30-60s)...');
-    await VideoRegistry.compile();
-
-    const zkApp = new VideoRegistry(zkAppPub);
-    const emptyTree = new MerkleTree(8);
-    const witness = new RegistryWitness(emptyTree.getWitness(0n));
-
-    log('Building & proving transaction...');
-    const tx = await Mina.transaction(PublicKey.fromBase58(userAddress), async () => {
-      await zkApp.registerVideo(computedVideoRoot!, witness);
-    });
-    await tx.prove();
-
-    log('Requesting signature in Auro Wallet...');
+    log(`Proof generated for registry slot #${data.slotIndex}! Requesting Auro signature...`);
     const { hash } = await (window as any).mina.sendTransaction({
-      transaction: tx.toJSON(),
+      transaction: data.txJson,
       feePayer: { fee: 0.1 },
     });
 
     log(`Broadcast! Tx Hash: ${hash}`);
+    log(`Explorer: https://minascan.io/devnet/tx/${hash}`);
   } catch (err: any) {
-    log(`Error: ${err.message || err}`);
+    log(`Error: ${err?.message || err}`);
   } finally {
     anchorBtn.disabled = false;
   }

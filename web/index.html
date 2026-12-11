@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Mina Video Proof — Creator Studio</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 680px; margin: 40px auto; padding: 0 16px; background: #0f1117; color: #e6edf3; }
+    .card { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 20px; margin-bottom: 16px; }
+    button { background: #238636; color: #fff; border: none; padding: 10px 16px; border-radius: 6px; cursor: pointer; font-weight: 600; }
+    button:disabled { background: #30363d; cursor: not-allowed; }
+    pre { background: #0d1117; padding: 12px; border-radius: 6px; overflow-x: auto; font-size: 13px; border: 1px solid #30363d; }
+    input[type="file"] { display: block; margin: 12px 0; }
+  </style>
+</head>
+<body>
+  <h2>Mina Video Authenticity Prover</h2>
+
+  <div class="card">
+    <strong>1. Connect Wallet</strong><br /><br />
+    <button id="connectBtn">Connect Auro Wallet</button>
+    <span id="walletStatus" style="margin-left: 12px; color: #8b949e;">Not connected</span>
+  </div>
+
+  <div class="card">
+    <strong>2. Fingerprint Video Locally (Zero Upload)</strong>
+    <input type="file" id="videoInput" accept="video/*" />
+    <button id="hashBtn" disabled>Generate Video Merkle Root</button>
+    <pre id="log">Select an .mp4 file to extract 1-fps perceptual hashes...</pre>
+  </div>
+
+  <div class="card">
+    <strong>3. Anchor Proof On-Chain (Mina Devnet)</strong><br /><br />
+    <button id="anchorBtn" disabled>Compile & Submit via Auro</button>
+  </div>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

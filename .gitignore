@@ -15,3 +15,19 @@ keys
 # o1js cache
 cache
 tmp/
+
+# Local keys, logs, test videos & frontend build artifacts
+keys/
+*.key
+deploy.log
+tmp/
+web/node_modules/
+web/dist/
+
+# Local keys, logs, test videos & frontend build artifacts
+keys/
+*.key
+deploy.log
+tmp/
+web/node_modules/
+web/dist/
