@@ -14,3 +14,4 @@ keys
 
 # o1js cache
 cache
+tmp/
