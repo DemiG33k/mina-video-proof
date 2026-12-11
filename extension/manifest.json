@@ -1,0 +1,37 @@
+{
+  "manifest_version": 3,
+  "name": "Mina Video Provenance Verifier",
+  "version": "2.0.0",
+  "description": "Real-time cryptographic & canonical perceptual video authenticity verifier powered by Mina Protocol",
+  "permissions": [
+    "storage",
+    "activeTab",
+    "tabs",
+    "scripting"
+  ],
+  "host_permissions": [
+    "https://www.youtube.com/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*",
+    "http://192.168.0.65/*"
+  ],
+  "action": {
+    "default_popup": "popup.html"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://www.youtube.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["hash-worker.js"],
+      "matches": ["https://www.youtube.com/*"]
+    }
+  ]
+}

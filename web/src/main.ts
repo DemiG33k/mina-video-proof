@@ -1,3 +1,9 @@
+import {
+  extractCanonicalManifestV2,
+  buildVideoMerkleTreeV2,
+  type VideoManifestV2,
+} from './browserPhash.js';
+
 const connectBtn = document.getElementById('connectBtn') as HTMLButtonElement;
 const walletStatus = document.getElementById('walletStatus')!;
 const videoInput = document.getElementById('videoInput') as HTMLInputElement;
@@ -7,65 +13,55 @@ const logEl = document.getElementById('log')!;
 
 let userAddress: string | null = null;
 let computedVideoRootStr: string | null = null;
+let computedManifestV2: VideoManifestV2 | null = null;
+let selectedFileName = 'untitled.mp4';
 
-function log(msg: string) {
-  logEl.textContent += `\n${msg}`;
-}
-
-async function getAuroProvider(): Promise<any> {
-  if ((window as any).mina) return (window as any).mina;
-  await new Promise((r) => setTimeout(r, 500));
-  return (window as any).mina;
-}
+const log = (msg: string) => { logEl.textContent += `\n${msg}`; };
 
 connectBtn.onclick = async () => {
   try {
-    const mina = await getAuroProvider();
-    if (!mina) {
-      log('Error: window.mina not found. Ensure Auro Wallet is unlocked and site access is enabled.');
-      return;
-    }
-
+    const mina = (window as any).mina;
+    if (!mina) return log('Error: window.mina not found.');
     const accounts: string[] = await mina.requestAccounts();
-    if (!accounts?.length) {
-      log('Error: Auro returned an empty account list.');
-      return;
-    }
-
+    if (!accounts?.length) return log('Error: No Auro accounts returned.');
     userAddress = accounts[0];
     walletStatus.textContent = `${userAddress.slice(0, 8)}...${userAddress.slice(-6)}`;
     log(`Connected Auro Wallet: ${userAddress}`);
   } catch (err: any) {
-    log(`Wallet connection failed: ${err?.message || JSON.stringify(err)}`);
+    log(`Wallet error: ${err?.message || err}`);
   }
 };
 
-videoInput.onchange = () => {
-  hashBtn.disabled = !videoInput.files?.length;
-};
+videoInput.onchange = () => { hashBtn.disabled = !videoInput.files?.length; };
 
 hashBtn.onclick = async () => {
   const file = videoInput.files?.[0];
   if (!file) return;
-
+  selectedFileName = file.name;
   hashBtn.disabled = true;
-  logEl.textContent = `Hashing "${file.name}" (${(file.size / 1e6).toFixed(2)} MB)...`;
+  logEl.textContent = `Extracting 10 Hz canonical v2 fingerprints for "${file.name}"...`;
 
   try {
-    const { extractBrowserPHashes, buildVideoMerkleTree } = await import('./browserPhash.js');
-
-    const frameHashes = await extractBrowserPHashes(file, (sec, total) => {
-      logEl.textContent = `Extracting frame ${sec}/${total}...`;
+    const manifestV2 = await extractCanonicalManifestV2(file, (pct, sec, totalSec) => {
+      logEl.textContent = `Canonical v2 fingerprinting: ${pct}% (${sec}s / ${totalSec}s @ 10 Hz)...`;
     });
-
-    const tree = buildVideoMerkleTree(frameHashes);
+    const tree = buildVideoMerkleTreeV2(manifestV2.checkpoints);
     computedVideoRootStr = tree.getRoot().toString();
+    computedManifestV2 = manifestV2;
 
-    log(`Extracted ${frameHashes.length} frame dHashes.`);
-    log(`Video Merkle Root:\n${computedVideoRootStr}`);
-    log(`First 3 frame hashes:\n${frameHashes.slice(0, 3).map((h) => h.toString()).join('\n')}`);
-
+    log(`Extracted ${manifestV2.checkpoints.length} canonical checkpoints (${(manifestV2.durationMs / 1000).toFixed(2)}s @ 10 Hz).`);
+    log(`Poseidon Video Merkle Root:\n${computedVideoRootStr}`);
+    log(`Checkpoint 0 globalDCT=${manifestV2.checkpoints[0]?.globalDctHex} quadDCT=${manifestV2.checkpoints[0]?.quadDctHex}`);
     anchorBtn.disabled = false;
+
+    const syncRes = await fetch('/api/sync-manifest', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ videoRoot: computedVideoRootStr, manifestV2, fileName: selectedFileName }),
+    });
+    const syncText = await syncRes.text();
+    const syncData = syncText ? JSON.parse(syncText) : { synced: false };
+    if (syncData.synced) log(`Already confirmed on Devnet (slot #${syncData.slotIndex}) — synced v2 manifest!`);
   } catch (err: any) {
     log(`Hashing error: ${err?.message || err}`);
   } finally {
@@ -74,36 +70,21 @@ hashBtn.onclick = async () => {
 };
 
 anchorBtn.onclick = async () => {
-  if (!computedVideoRootStr || !userAddress) {
-    log('Connect Auro Wallet and hash a video first.');
-    return;
-  }
-
+  if (!computedVideoRootStr || !userAddress || !computedManifestV2) return log('Connect wallet & hash first.');
   anchorBtn.disabled = true;
   try {
-    log('\nSending 32-byte Video Merkle Root to Pi prover (raw video stays local)...');
+    log('\nSending Poseidon Video Merkle Root + v2 manifest to Pi prover...');
     const res = await fetch('/api/prove-register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        videoRoot: computedVideoRootStr,
-        sender: userAddress,
-      }),
+      body: JSON.stringify({ videoRoot: computedVideoRootStr, sender: userAddress, manifestV2: computedManifestV2, fileName: selectedFileName }),
     });
-
     const data = await res.json();
-    if (!res.ok) {
-      throw new Error(data.error || 'Failed to generate proof on Pi');
-    }
+    if (!res.ok) throw new Error(data.error || 'Failed to generate proof on Pi');
 
     log(`Proof generated for registry slot #${data.slotIndex}! Requesting Auro signature...`);
-    const { hash } = await (window as any).mina.sendTransaction({
-      transaction: data.txJson,
-      feePayer: { fee: 0.1 },
-    });
-
-    log(`Broadcast! Tx Hash: ${hash}`);
-    log(`Explorer: https://minascan.io/devnet/tx/${hash}`);
+    const { hash } = await (window as any).mina.sendTransaction({ transaction: data.txJson, feePayer: { fee: 0.1 } });
+    log(`Broadcast! Tx Hash: ${hash}\nExplorer: https://minascan.io/devnet/tx/${hash}`);
   } catch (err: any) {
     log(`Error: ${err?.message || err}`);
   } finally {

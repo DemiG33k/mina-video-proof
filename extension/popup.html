@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <style>
+    body { width: 380px; font-family: system-ui, sans-serif; background: #0f1117; color: #e6edf3; padding: 14px; margin: 0; }
+    h3 { margin: 0 0 10px; font-size: 15px; }
+    .row { display: flex; gap: 8px; margin-bottom: 10px; }
+    button { flex: 1; background: #238636; color: #fff; border: none; padding: 8px 10px; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 12px; }
+    button.secondary { background: #1f6feb; }
+    button.stop { background: #da3633; }
+    button.ghost { background: #21262d; border: 1px solid #30363d; margin-top: 8px; width: 100%; }
+    input { width: 100%; box-sizing: border-box; background: #161b22; color: #e6edf3; border: 1px solid #30363d; border-radius: 5px; padding: 6px 8px; font-size: 12px; margin-bottom: 10px; }
+    .status { padding: 10px; border-radius: 6px; font-weight: 700; text-align: center; margin-bottom: 10px; font-size: 13px; background: #161b22; border: 1px solid #30363d; }
+    .status.ok { background: #122d1e; border-color: #2ea043; color: #3fb950; }
+    .status.bad { background: #311518; border-color: #f85149; color: #ff7b72; }
+    pre { background: #161b22; border: 1px solid #30363d; border-radius: 6px; padding: 10px; font-size: 11px; white-space: pre-wrap; word-break: break-all; margin: 0; max-height: 260px; overflow-y: auto; }
+  </style>
+</head>
+<body>
+  <h3>Mina Video Verifier (Devnet Debug)</h3>
+  <input id="piUrl" type="text" placeholder="http://192.168.0.65:3002" />
+  <div class="row">
+    <button id="verifyOnceBtn">Verify Frame</button>
+    <button id="watchBtn" class="secondary">Start Live Watch</button>
+  </div>
+  <div id="statusBox" class="status">Ready to inspect active video</div>
+  <pre id="details">Open any webpage with a &lt;video&gt; element and click Verify Frame.</pre>
+  <button id="copyLogBtn" class="ghost">Copy Full Debug Report</button>
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -1,33 +1,8 @@
-# NodeJS
-build
-node_modules
-coverage
-
-# Editor
-.vscode
-
-# System
-.DS_Store
-
-# Never commit keys to Git!
-keys
-
-# o1js cache
-cache
-tmp/
-
-# Local keys, logs, test videos & frontend build artifacts
-keys/
+node_modules/
+build/
+dist/
+.env
 *.key
-deploy.log
-tmp/
-web/node_modules/
-web/dist/
-
-# Local keys, logs, test videos & frontend build artifacts
+*.pem
 keys/
-*.key
-deploy.log
-tmp/
-web/node_modules/
-web/dist/
+data/*.log
